@@ -1882,6 +1882,11 @@ export default function AdaptiveMFA() {
     savingNow.current = true;
     setSaving(true);
     const saveRealm = realm;
+    // Set once this save writes to the engine. If it then does not finish, the
+    // engine may keep some of its writes, and Save again must compare with
+    // them, not with the settings the page loaded.
+    let wroteEngine = false;
+    let engineReadAfterSave = false;
     try {
       if (switchingOff) {
         // Only the realm's switch is written, on a fresh read of the realm: the
@@ -1907,7 +1912,16 @@ export default function AdaptiveMFA() {
           { realm: saveRealm },
           { ...current, attributes },
         );
-        loadedRealm.current = amfaRealmValues(attributes);
+        // Only the switch was checked and written. The form still holds the
+        // other values as the page loaded them, so those stay what a later
+        // save compares with.
+        const loaded = loadedRealm.current;
+        if (loaded) {
+          loadedRealm.current = {
+            ...loaded,
+            adaptiveToggle: amfaRealmValues(attributes).adaptiveToggle,
+          };
+        }
         addAlert(t("amfaSwitchedOff"), AlertVariant.success);
         return;
       }
@@ -2019,6 +2033,7 @@ export default function AdaptiveMFA() {
       // so AMFA is never switched on before the engine holds its config. When a
       // later write fails, the earlier ones are written back as they were, so a
       // save applies as a whole or not at all.
+      wroteEngine = true;
       const signals = await writeAmfa(
         saveRealm,
         "updateAdaptiveMFAParameters",
@@ -2084,6 +2099,7 @@ export default function AdaptiveMFA() {
       // the next save says so instead of comparing with the old ones.
       loadedRealm.current = amfaRealmValues(updatedAttributes.attributes);
       loadedEngine.current = (await readEngineNow(saveRealm)) ?? {};
+      engineReadAfterSave = true;
 
       addAlert("All the data are saved", AlertVariant.success);
     } catch (error) {
@@ -2097,6 +2113,11 @@ export default function AdaptiveMFA() {
       // failure. Every stock call site passes a bare key for this reason.
       addError("amfaError", error);
     } finally {
+      if (wroteEngine && !engineReadAfterSave) {
+        // As after a save that finished: the engine as it now answers. If it
+        // cannot be read, the next save says so instead of comparing.
+        loadedEngine.current = (await readEngineNow(saveRealm)) ?? {};
+      }
       savingNow.current = false;
       setSaving(false);
     }

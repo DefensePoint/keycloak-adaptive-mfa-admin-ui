@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entries while their signal is off, in the realm settings or in a group
   override: the engine does not apply the lists of a switched-off signal.
 
+### Fixed
+
+- Switching AMFA off and on again no longer saves the page's old values over
+  settings changed elsewhere in the meantime: switching off records only the
+  switch as saved, so the next save still compares the other settings with
+  what is stored
+- After a save that stopped part way, Save again compares with what the
+  engine now holds instead of the values the page loaded, so it finishes the
+  save instead of reporting a change made elsewhere
+
 ## [1.1.0] - 2026-11-19
 
 Released together with keycloak-adaptive-mfa 1.1.0; use the two together.
