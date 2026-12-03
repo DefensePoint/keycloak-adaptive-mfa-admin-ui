@@ -68,8 +68,11 @@ export function parameters(realm: string) {
 }
 
 type Response = { status: number; body: string };
-/** One answer, or a sequence answered in order whose last entry repeats. */
-type Answers = Response | Response[];
+/**
+ * One answer, a sequence answered in order whose last entry repeats, or a
+ * function asked for each answer.
+ */
+type Answers = Response | Response[] | (() => Response);
 
 /** A write the page made, in the order it made them, and the realm it went to. */
 export type Write = {
@@ -98,6 +101,11 @@ export type Stubs = {
   settingsPutGate?: Promise<unknown>;
   /** Groups offered in the group-override selector. Defaults to none. */
   groups?: { id: string; name: string }[];
+  /**
+   * When set, the engine keeps what it accepts: a settings or scoring write
+   * answered 2xx is what the next read of it answers, as a real engine does.
+   */
+  engineKeepsWrites?: boolean;
 };
 
 /**
@@ -112,6 +120,9 @@ export async function stubAmfa(page: Page, stubs: Stubs) {
   });
 
   const answer = (answers: Answers | undefined) => {
+    if (typeof answers === "function") {
+      return answers;
+    }
     const list = Array.isArray(answers)
       ? [...answers]
       : [answers ?? { status: 200, body: '"success"' }];
@@ -148,13 +159,35 @@ export async function stubAmfa(page: Page, stubs: Stubs) {
     r.fulfill(json({ status: 200, body: "[]" })),
   );
 
+  // What the engine holds after a write it accepted, when it keeps writes.
+  const kept: { settings?: string; scoring?: string } = {};
+  const keep = (kind: "settings" | "scoring", r: Route, answered: Response) => {
+    if (
+      stubs.engineKeepsWrites &&
+      answered.status >= 200 &&
+      answered.status < 300
+    ) {
+      const payload = parsed(r);
+      kept[kind] = JSON.stringify(
+        kind === "settings" ? (payload?.parameters ?? payload) : payload,
+      );
+    }
+    return answered;
+  };
+
   await page.route(SETTINGS_GET, async (r: Route) => {
     await stubs.settingsGetGate;
-    return r.fulfill(json(settingsGet()));
+    const answered = settingsGet();
+    return r.fulfill(
+      json(kept.settings ? { status: 200, body: kept.settings } : answered),
+    );
   });
   await page.route(SCORING_GET, async (r: Route) => {
     await stubs.scoringGetGate;
-    return r.fulfill(json(scoringGet()));
+    const answered = scoringGet();
+    return r.fulfill(
+      json(kept.scoring ? { status: 200, body: kept.scoring } : answered),
+    );
   });
   await page.route(SETTINGS_PUT, async (r: Route) => {
     stubs.onSave?.(parsed(r));
@@ -164,11 +197,11 @@ export async function stubAmfa(page: Page, stubs: Stubs) {
       realm: realmOf(r),
     });
     await stubs.settingsPutGate;
-    return r.fulfill(json(settingsPut()));
+    return r.fulfill(json(keep("settings", r, settingsPut())));
   });
   await page.route(SCORING_PUT, (r: Route) => {
     stubs.onWrite?.({ kind: "scoring", payload: parsed(r), realm: realmOf(r) });
-    return r.fulfill(json(scoringPut()));
+    return r.fulfill(json(keep("scoring", r, scoringPut())));
   });
   // Only the realm's own PUT; its GETs and everything below it pass through.
   await page.route(`**/admin/realms/${stubs.realm}`, (r: Route) => {
