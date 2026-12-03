@@ -8,13 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
 ### Added
 
 - The operating system lists say what to enter: an OS by name, such as
   Windows, macOS or Linux, in any case and without a version, and that a
   Linux entry also covers distributions such as Ubuntu or Fedora. They also
   say that an allow-listed OS caps the risk of every login from it at 2. The
-  engine matches entries that way from the release with its OS list fix;
+  engine matches entries that way from keycloak-adaptive-mfa-engine 1.3.0;
   earlier engines need the exact family name the browser reports, such as
   `Mac OS X` for macOS.
 - The IP address, operating system and country lists warn when they hold
@@ -23,13 +25,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Adaptive MFA page shows the realm's current settings each time its tab
+  is opened. It loaded them only on the first visit, so reopening the tab
+  showed old values and a save wrote them back over newer ones. A save now
+  reads the realm's AMFA settings, and for a full save the engine's signals
+  and scoring, again first; if they changed since the page loaded them,
+  nothing is written and a warning offers to reload the current settings.
 - Switching AMFA off and on again no longer saves the page's old values over
   settings changed elsewhere in the meantime: switching off records only the
   switch as saved, so the next save still compares the other settings with
-  what is stored
+  what is stored.
 - After a save that stopped part way, Save again compares with what the
   engine now holds instead of the values the page loaded, so it finishes the
-  save instead of reporting a change made elsewhere
+  save instead of reporting a change made elsewhere.
 
 ## [1.1.0] - 2026-11-19
 
@@ -134,5 +142,6 @@ messages of a refused save. Like 1.0.1, the JAR is built against Keycloak
 - Failure mode and fallback risk level configuration
 - SECURITY.md, CODE_OF_CONDUCT.md, and CONTRIBUTING.md
 
+[1.2.0]: https://github.com/DefensePoint/keycloak-adaptive-mfa-admin-ui/releases/tag/v1.2.0
 [1.1.0]: https://github.com/DefensePoint/keycloak-adaptive-mfa-admin-ui/releases/tag/v1.1.0
 [1.0.1]: https://github.com/DefensePoint/keycloak-adaptive-mfa-admin-ui/releases/tag/v1.0.1
